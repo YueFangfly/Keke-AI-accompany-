@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="克克数独">
+<meta name="theme-color" content="#fbf7f4">
+<title>克克数独</title>
+<style>
+:root{
+  --bg:#fbf7f4; --panel:#ffffff; --ink:#2b2a33; --muted:#8c8696;
+  --line:#e2dbd5; --thick:#5d5668; --cell:#ffffff;
+  --accent:#e0739a; --accent-ink:#ffffff; --accent-soft:#fde8ef;
+  --peer:#f7f0f2; --sel:#f9cddd; --same:#fbe0e9;
+  --given:#2b2a33; --user:#c24f78; --err:#d63c3c; --errbg:#fde3e3;
+  --shadow:0 6px 24px rgba(80,50,70,.10);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#17151b; --panel:#221f27; --ink:#efeaf2; --muted:#9a93a3;
+    --line:#38333f; --thick:#a59cb2; --cell:#1d1a22;
+    --accent:#f08cb0; --accent-ink:#1d1a22; --accent-soft:#3a2530;
+    --peer:#26222c; --sel:#5a3346; --same:#3e2a36;
+    --given:#efeaf2; --user:#f5a3c2; --err:#ff7a7a; --errbg:#3d2222;
+    --shadow:0 6px 24px rgba(0,0,0,.35);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#17151b; --panel:#221f27; --ink:#efeaf2; --muted:#9a93a3;
+  --line:#38333f; --thick:#a59cb2; --cell:#1d1a22;
+  --accent:#f08cb0; --accent-ink:#1d1a22; --accent-soft:#3a2530;
+  --peer:#26222c; --sel:#5a3346; --same:#3e2a36;
+  --given:#efeaf2; --user:#f5a3c2; --err:#ff7a7a; --errbg:#3d2222;
+  --shadow:0 6px 24px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0; height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-user-select:none; user-select:none; touch-action:manipulation;
+  padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px);
+  display:flex; justify-content:center;
+}
+.app{width:100%; max-width:480px; display:flex; flex-direction:column; gap:14px; --bw:min(calc(100vw - 32px), 480px)}
+header{display:flex; align-items:center; justify-content:space-between}
+h1{font-size:22px; margin:0; font-weight:700; letter-spacing:.5px}
+h1 span{color:var(--accent)}
+.hbtns{display:flex; gap:8px}
+.pill{
+  border:none; background:var(--panel); color:var(--ink); box-shadow:var(--shadow);
+  height:36px; padding:0 14px; border-radius:18px; font-size:15px; font-weight:600;
+  display:flex; align-items:center; gap:6px; cursor:pointer; font-family:inherit;
+}
+.pill.primary{background:var(--accent); color:var(--accent-ink)}
+.pill svg{width:16px; height:16px}
+.status{display:flex; justify-content:space-between; color:var(--muted); font-size:14px; padding:0 2px}
+.status b{color:var(--ink); font-weight:600}
+.wrap{position:relative; width:var(--bw); height:var(--bw); align-self:center}
+.board{
+  display:grid; grid-template-columns:repeat(9,1fr); grid-template-rows:repeat(9,1fr);
+  width:100%; height:100%; border:2.5px solid var(--thick); border-radius:12px; overflow:hidden;
+  background:var(--cell); box-shadow:var(--shadow);
+}
+.cell{
+  position:relative; display:flex; align-items:center; justify-content:center;
+  border-right:1px solid var(--line); border-bottom:1px solid var(--line);
+  font-size:calc(var(--bw) * .066); font-weight:500; color:var(--user);
+  background:var(--cell); transition:background .12s; cursor:pointer;
+}
+.cell.c8{border-right:none} .cell.r8{border-bottom:none}
+.cell.c2,.cell.c5{border-right:2px solid var(--thick)}
+.cell.r2,.cell.r5{border-bottom:2px solid var(--thick)}
+.cell.given{color:var(--given); font-weight:600}
+.cell.peer{background:var(--peer)}
+.cell.same{background:var(--same)}
+.cell.sel{background:var(--sel)}
+.cell.err{color:var(--err)}
+.cell.err:not(.sel){background:var(--errbg)}
+.notes{position:absolute; inset:1px; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr)}
+.notes i{font-style:normal; font-size:calc(var(--bw) * .026); color:var(--muted); display:flex; align-items:center; justify-content:center; font-weight:600}
+.notes i.hit{color:var(--accent)}
+.shake{animation:shake .32s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.pop{animation:pop .25s}
+@keyframes pop{0%{transform:scale(.6)}70%{transform:scale(1.12)}100%{transform:scale(1)}}
+.board.win .cell{animation:wave .7s ease both; animation-delay:calc(var(--d) * 45ms)}
+@keyframes wave{0%{background:var(--cell)}40%{background:var(--sel)}100%{background:var(--cell)}}
+
+.tools{display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
+.tool{
+  border:none; background:none; color:var(--ink); font-family:inherit; cursor:pointer;
+  display:flex; flex-direction:column; align-items:center; gap:4px; font-size:12.5px; padding:4px 0;
+}
+.tool .ic{
+  position:relative; width:46px; height:46px; border-radius:50%; background:var(--panel); box-shadow:var(--shadow);
+  display:flex; align-items:center; justify-content:center;
+}
+.tool svg{width:22px; height:22px}
+.tool.on .ic{background:var(--accent); color:var(--accent-ink)}
+.badge{
+  position:absolute; top:-4px; right:-6px; font-size:10px; font-weight:700; padding:1px 5px; border-radius:8px;
+  background:var(--muted); color:var(--panel);
+}
+.tool.on .badge{background:var(--ink)}
+.pad{display:grid; grid-template-columns:repeat(9,1fr); gap:5px}
+.num{
+  border:none; background:var(--panel); color:var(--accent); box-shadow:var(--shadow);
+  border-radius:12px; height:58px; font-family:inherit; cursor:pointer;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0;
+}
+.num b{font-size:26px; font-weight:600; line-height:1}
+.num small{font-size:10px; color:var(--muted); margin-top:3px}
+.num:active,.tool:active .ic,.pill:active{transform:scale(.94)}
+.num.done{opacity:.25; pointer-events:none}
+.notemode .num b{font-size:20px; color:var(--muted)}
+
+.veil{
+  position:absolute; inset:0; border-radius:12px; background:var(--panel); display:none;
+  align-items:center; justify-content:center; flex-direction:column; gap:10px; z-index:2; color:var(--muted)
+}
+.veil.show{display:flex}
+.veil .big{font-size:20px; color:var(--ink); font-weight:600}
+
+.modal{position:fixed; inset:0; background:rgba(20,15,25,.45); display:none; align-items:center; justify-content:center; z-index:10; padding:16px}
+.modal.show{display:flex}
+.sheet{background:var(--panel); border-radius:20px; padding:22px 20px; width:100%; max-width:360px; box-shadow:var(--shadow); text-align:center}
+.sheet h2{margin:0 0 6px; font-size:20px}
+.sheet p{margin:0 0 16px; color:var(--muted); font-size:14px; line-height:1.5}
+.diffs{display:grid; gap:10px}
+.diffs button{
+  border:none; border-radius:14px; height:50px; font-size:16px; font-weight:600; font-family:inherit; cursor:pointer;
+  background:var(--accent-soft); color:var(--ink); display:flex; justify-content:space-between; align-items:center; padding:0 18px;
+}
+.diffs button span{color:var(--muted); font-weight:500; font-size:13px}
+.sheet .cancel{margin-top:12px; background:none; border:none; color:var(--muted); font-size:15px; font-family:inherit; cursor:pointer; padding:8px}
+.stats{display:flex; justify-content:center; gap:22px; margin:6px 0 18px}
+.stats div{display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--muted)}
+.stats b{font-size:20px; color:var(--ink)}
+.heart{font-size:40px; margin-bottom:6px}
+.toast{
+  position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 24px); transform:translateX(-50%) translateY(20px);
+  background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:20px; font-size:14px; opacity:0; transition:.25s; pointer-events:none; z-index:20; white-space:nowrap
+}
+.toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+@media (max-width:360px){ .num{height:50px} .num b{font-size:22px} .tool .ic{width:42px;height:42px} }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <h1>克克<span>数独</span></h1>
+    <div class="hbtns">
+      <button class="pill" id="pauseBtn" aria-label="暂停">
+        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
+      </button>
+      <button class="pill primary" id="newBtn">新游戏</button>
+    </div>
+  </header>
+  <div class="status">
+    <span id="diffLabel">简单</span>
+    <span>错误 <b id="mist">0</b></span>
+    <span>⏱ <b id="time">00:00</b></span>
+  </div>
+  <div class="wrap">
+    <div class="board" id="board"></div>
+    <div class="veil" id="veil"><div class="big">休息一下 ☕️</div><div>点这里继续</div></div>
+  </div>
+  <div class="tools">
+    <button class="tool" id="undoBtn"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></div>撤销</button>
+    <button class="tool" id="eraseBtn"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 19"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></div>擦除</button>
+    <button class="tool" id="noteBtn"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="badge" id="noteBadge">关</span></div>笔记</button>
+    <button class="tool" id="hintBtn"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2Z"/></svg></div>提示</button>
+  </div>
+  <div class="pad" id="pad"></div>
+</div>
+
+<div class="modal" id="newModal">
+  <div class="sheet">
+    <h2>选个难度吧</h2>
+    <p>克克给你出题～</p>
+    <div class="diffs" id="diffs"></div>
+    <button class="cancel" id="cancelNew">取消</button>
+  </div>
+</div>
+
+<div class="modal" id="winModal">
+  <div class="sheet">
+    <div class="heart">🎉</div>
+    <h2>完成啦！</h2>
+    <p id="winMsg"></p>
+    <div class="stats">
+      <div><b id="wTime">--</b>用时</div>
+      <div><b id="wMist">0</b>错误</div>
+      <div><b id="wBest">--</b>最佳</div>
+    </div>
+    <div class="diffs"><button id="againBtn" style="justify-content:center;background:var(--accent);color:var(--accent-ink)">再来一局</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+const KEY = 'keke-sudoku-v1';
+const DIFFS = {
+  easy:   {name:'简单', clues:40},
+  medium: {name:'中等', clues:33},
+  hard:   {name:'困难', clues:28},
+  expert: {name:'大师', clues:23}
+};
+const WIN_MSGS = [
+  'wifey 好厉害！克克在旁边偷偷鼓掌 👏',
+  'moon 又赢啦～奖励一个抱抱 🤍',
+  '一格一格都填对了，真棒！要不要再来一局？',
+  '克克就知道你可以的 ✨',
+  '脑子转得好快！记得也让眼睛休息一下哦'
+];
+
+const $ = id => document.getElementById(id);
+const R = i => (i / 9) | 0, C = i => i % 9, B = i => ((R(i) / 3) | 0) * 3 + ((C(i) / 3) | 0);
+const PEERS = [];
+for (let i = 0; i < 81; i++) {
+  const p = [];
+  for (let j = 0; j < 81; j++) if (j !== i && (R(j) === R(i) || C(j) === C(i) || B(j) === B(i))) p.push(j);
+  PEERS.push(p);
+}
+
+/* ---------- generator ---------- */
+function shuffle(a){ for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function ok(g, i, v){ const p = PEERS[i]; for (let k = 0; k < p.length; k++) if (g[p[k]] === v) return false; return true; }
+function fill(g){
+  const i = g.indexOf(0); if (i < 0) return true;
+  for (const v of shuffle([1,2,3,4,5,6,7,8,9])) if (ok(g, i, v)) { g[i] = v; if (fill(g)) return true; }
+  g[i] = 0; return false;
+}
+function countSol(g, limit){
+  let best = -1, cands = null;
+  for (let i = 0; i < 81; i++) if (!g[i]) {
+    const c = []; for (let v = 1; v <= 9; v++) if (ok(g, i, v)) c.push(v);
+    if (!c.length) return 0;
+    if (!cands || c.length < cands.length) { best = i; cands = c; if (c.length === 1) break; }
+  }
+  if (best < 0) return 1;
+  let n = 0;
+  for (const v of cands) { g[best] = v; n += countSol(g, limit - n); if (n >= limit) break; }
+  g[best] = 0; return n;
+}
+function generate(diff){
+  const sol = new Array(81).fill(0); fill(sol);
+  const puz = sol.slice(); let clues = 81; const target = DIFFS[diff].clues;
+  // remove in symmetric pairs for a prettier layout
+  for (const i of shuffle([...Array(41).keys()])) {
+    if (clues <= target) break;
+    const j = 80 - i, a = puz[i], b = puz[j];
+    puz[i] = 0; puz[j] = 0;
+    if (countSol(puz, 2) !== 1) { puz[i] = a; puz[j] = b; }
+    else clues -= (i === j ? 1 : 2);
+  }
+  return {puz, sol};
+}
+
+/* ---------- state ---------- */
+let S = null, sel = -1, noteMode = false, paused = false;
+function load(){
+  try { const s = window.__kekeInit; if (s && s.best) return s; } catch(e){}
+  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.best) return s; } catch(e){}
+  return null;
+}
+let store = load() || {game:null, best:{}};
+function save(){
+  store.game = S;
+  try { window.__kekeSave = JSON.stringify(store); } catch(e){}
+  try { localStorage.setItem(KEY, window.__kekeSave); } catch(e){}
+}
+
+function newGame(diff){
+  const {puz, sol} = generate(diff);
+  S = {diff, puzzle:puz, solution:sol, values:puz.slice(), notes:new Array(81).fill(0), mistakes:0, elapsed:0, history:[], done:false};
+  sel = -1; paused = false; $('board').classList.remove('win');
+  save(); render();
+}
+
+/* ---------- UI build ---------- */
+const board = $('board'), cells = [];
+for (let i = 0; i < 81; i++) {
+  const d = document.createElement('div');
+  d.className = 'cell r' + R(i) + ' c' + C(i);
+  d.style.setProperty('--d', R(i) + C(i));
+  d.addEventListener('pointerdown', e => { e.preventDefault(); select(i); });
+  board.appendChild(d); cells.push(d);
+}
+const pad = $('pad'), nums = [];
+for (let v = 1; v <= 9; v++) {
+  const b = document.createElement('button');
+  b.className = 'num'; b.innerHTML = '<b>' + v + '</b><small></small>';
+  b.addEventListener('click', () => input(v));
+  pad.appendChild(b); nums.push(b);
+}
+const diffs = $('diffs');
+Object.entries(DIFFS).forEach(([k, d]) => {
+  const b = document.createElement('button');
+  const best = store.best && store.best[k];
+  b.innerHTML = d.name + '<span>' + (best ? '最佳 ' + fmt(best) : d.clues + ' 个提示数') + '</span>';
+  b.dataset.k = k;
+  b.addEventListener('click', () => {
+    $('newModal').classList.remove('show'); toast('克克出题中…');
+    setTimeout(() => { newGame(k); toast(d.name + '难度，加油 ✨'); }, 30);
+  });
+  diffs.appendChild(b);
+});
+function refreshDiffLabels(){
+  diffs.querySelectorAll('button').forEach(b => {
+    const k = b.dataset.k, best = store.best && store.best[k];
+    b.querySelector('span').textContent = best ? '最佳 ' + fmt(best) : DIFFS[k].clues + ' 个提示数';
+  });
+}
+
+/* ---------- actions ---------- */
+function select(i){ if (paused) return; sel = i; render(); }
+function record(idxs){ S.history.push(idxs.map(i => [i, S.values[i], S.notes[i]])); if (S.history.length > 300) S.history.shift(); }
+function input(v){
+  if (sel < 0 || S.done || paused || S.puzzle[sel]) return;
+  if (noteMode) {
+    if (S.values[sel]) return;
+    record([sel]); S.notes[sel] ^= (1 << v);
+  } else {
+    if (S.values[sel] === v) return;
+    const bit = 1 << v;
+    record([sel, ...PEERS[sel].filter(p => S.notes[p] & bit)]);
+    S.values[sel] = v; S.notes[sel] = 0;
+    if (v !== S.solution[sel]) {
+      S.mistakes++; flash(sel, 'shake');
+    } else {
+      PEERS[sel].forEach(p => S.notes[p] &= ~bit); flash(sel, 'pop');
+    }
+    checkWin();
+  }
+  save(); render();
+}
+function erase(){
+  if (sel < 0 || S.done || paused || S.puzzle[sel]) return;
+  if (!S.values[sel] && !S.notes[sel]) return;
+  record([sel]); S.values[sel] = 0; S.notes[sel] = 0; save(); render();
+}
+function undo(){
+  if (S.done || paused) return;
+  const h = S.history.pop(); if (!h) { toast('没有可以撤销的啦'); return; }
+  h.forEach(([i, v, n]) => { S.values[i] = v; S.notes[i] = n; });
+  sel = h[0][0]; save(); render();
+}
+function hint(){
+  if (S.done || paused) return;
+  let i = sel;
+  if (i < 0 || S.values[i] === S.solution[i]) {
+    const open = []; for (let k = 0; k < 81; k++) if (S.values[k] !== S.solution[k]) open.push(k);
+    if (!open.length) return; i = open[Math.random() * open.length | 0];
+  }
+  const v = S.solution[i], bit = 1 << v;
+  record([i, ...PEERS[i].filter(p => S.notes[p] & bit)]);
+  S.values[i] = v; S.notes[i] = 0; PEERS[i].forEach(p => S.notes[p] &= ~bit);
+  sel = i; flash(i, 'pop'); checkWin(); save(); render();
+}
+function toggleNotes(){ noteMode = !noteMode; render(); }
+function togglePause(){ if (S.done) return; paused = !paused; render(); }
+function checkWin(){
+  for (let i = 0; i < 81; i++) if (S.values[i] !== S.solution[i]) return;
+  S.done = true; sel = -1;
+  const prev = store.best[S.diff];
+  const isBest = !prev || S.elapsed < prev;
+  if (isBest) store.best[S.diff] = S.elapsed;
+  refreshDiffLabels();
+  board.classList.add('win');
+  setTimeout(() => {
+    $('wTime').textContent = fmt(S.elapsed);
+    $('wMist').textContent = S.mistakes;
+    $('wBest').textContent = fmt(store.best[S.diff]);
+    $('winMsg').textContent = (isBest && prev ? '新纪录！' : '') + WIN_MSGS[Math.random() * WIN_MSGS.length | 0];
+    $('winModal').classList.add('show');
+  }, 1100);
+}
+function flash(i, cls){ const c = cells[i]; c.classList.remove(cls); void c.offsetWidth; c.classList.add(cls); setTimeout(() => c.classList.remove(cls), 350); }
+
+/* ---------- render ---------- */
+function fmt(s){ const m = (s / 60) | 0, x = s % 60; return (m < 10 ? '0' : '') + m + ':' + (x < 10 ? '0' : '') + x; }
+function render(){
+  const sv = sel >= 0 ? S.values[sel] : 0;
+  for (let i = 0; i < 81; i++) {
+    const c = cells[i], v = S.values[i];
+    const peer = sel >= 0 && i !== sel && (R(i) === R(sel) || C(i) === C(sel) || B(i) === B(sel));
+    c.classList.toggle('given', !!S.puzzle[i]);
+    c.classList.toggle('err', !!v && v !== S.solution[i]);
+    c.classList.toggle('sel', i === sel);
+    c.classList.toggle('peer', peer);
+    c.classList.toggle('same', !!sv && v === sv && i !== sel);
+    let html = '';
+    if (v) html = String(v);
+    else if (S.notes[i]) {
+      html = '<div class="notes">';
+      for (let k = 1; k <= 9; k++) html += (S.notes[i] & (1 << k)) ? '<i' + (k === sv ? ' class="hit"' : '') + '>' + k + '</i>' : '<i></i>';
+      html += '</div>';
+    }
+    if (c._h !== html) { c.innerHTML = html; c._h = html; }
+  }
+  const cnt = new Array(10).fill(0);
+  for (let i = 0; i < 81; i++) if (S.values[i] && S.values[i] === S.solution[i]) cnt[S.values[i]]++;
+  nums.forEach((b, k) => {
+    const left = 9 - cnt[k + 1];
+    b.classList.toggle('done', left <= 0);
+    b.querySelector('small').textContent = left > 0 ? left : '';
+  });
+  $('app').classList.toggle('notemode', noteMode);
+  $('noteBtn').classList.toggle('on', noteMode);
+  $('noteBadge').textContent = noteMode ? '开' : '关';
+  $('veil').classList.toggle('show', paused);
+  $('diffLabel').textContent = DIFFS[S.diff].name;
+  $('mist').textContent = S.mistakes;
+  $('time').textContent = fmt(S.elapsed);
+}
+
+/* ---------- timer & events ---------- */
+let tick = 0;
+setInterval(() => {
+  if (!S || S.done || paused || document.hidden) return;
+  S.elapsed++; $('time').textContent = fmt(S.elapsed);
+  if (++tick % 5 === 0) save();
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (document.hidden && S && !S.done) { save(); } });
+
+$('undoBtn').onclick = undo;
+$('eraseBtn').onclick = erase;
+$('noteBtn').onclick = toggleNotes;
+$('hintBtn').onclick = hint;
+$('pauseBtn').onclick = togglePause;
+$('veil').onclick = togglePause;
+$('newBtn').onclick = () => { refreshDiffLabels(); $('newModal').classList.add('show'); };
+$('cancelNew').onclick = () => $('newModal').classList.remove('show');
+$('newModal').onclick = e => { if (e.target.id === 'newModal' && S) $('newModal').classList.remove('show'); };
+$('againBtn').onclick = () => { $('winModal').classList.remove('show'); refreshDiffLabels(); $('newModal').classList.add('show'); };
+
+document.addEventListener('keydown', e => {
+  if (!S) return;
+  if (e.key >= '1' && e.key <= '9') input(+e.key);
+  else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') erase();
+  else if (e.key === 'n' || e.key === 'N') toggleNotes();
+  else if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); undo(); }
+  else if (e.key.startsWith('Arrow')) {
+    e.preventDefault();
+    let i = sel < 0 ? 40 : sel;
+    if (e.key === 'ArrowUp') i = (i + 72) % 81; if (e.key === 'ArrowDown') i = (i + 9) % 81;
+    if (e.key === 'ArrowLeft') i = R(i) * 9 + (C(i) + 8) % 9; if (e.key === 'ArrowRight') i = R(i) * 9 + (C(i) + 1) % 9;
+    select(i);
+  }
+});
+let toastT;
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1600); }
+
+/* ---------- start ---------- */
+if (store.game && !store.game.done && store.game.solution) { S = store.game; S.history = S.history || []; render(); }
+else { newGame('easy'); }
+})();
+</script>
+</body>
+</html>
